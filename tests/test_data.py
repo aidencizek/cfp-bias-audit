@@ -1,6 +1,6 @@
 import pytest
 
-from cfp_audit.data import load_raw
+from cfp_audit.data import build_games, load_raw
 
 
 @pytest.fixture
@@ -46,3 +46,53 @@ def test_games_are_limited_to_fbs(tmp_path, fake_fetch):
     games_params, rankings_params = (params for _, params in fake_fetch.calls)
     assert games_params["classification"] == "fbs"
     assert "classification" not in rankings_params
+
+
+def make_game(**changes):
+    """A fake API game. Pass keyword arguments to override fields."""
+    game = {
+        "id": 1,
+        "season": 2025,
+        "week": 1,
+        "seasonType": "regular",
+        "startDate": "2025-09-06T16:00:00.000Z",
+        "completed": True,
+        "neutralSite": False,
+        "conferenceGame": False,
+        "homeTeam": "Home U",
+        "homeConference": "League A",
+        "homeClassification": "fbs",
+        "homePoints": 31,
+        "homePregameElo": 1700,
+        "awayTeam": "Away State",
+        "awayConference": "League B",
+        "awayClassification": "fbs",
+        "awayPoints": 17,
+    }
+    return game | changes
+
+
+def test_margin_is_from_home_side():
+    assert build_games([make_game()])["home_margin"].iloc[0] == 14
+
+
+def test_unplayed_games_are_dropped():
+    unplayed = make_game(id=2, completed=False, homePoints=None, awayPoints=None)
+    assert build_games([make_game(), unplayed])["game_id"].tolist() == [1]
+
+
+def test_duplicate_games_are_dropped():
+    assert len(build_games([make_game(), make_game()])) == 1
+
+
+def test_games_are_in_date_order():
+    earlier = make_game(id=2, startDate="2025-08-30T16:00:00.000Z")
+    assert build_games([make_game(), earlier])["game_id"].tolist() == [2, 1]
+
+
+def test_outside_ratings_are_not_kept():
+    assert not any("elo" in col.lower() for col in build_games([make_game()]).columns)
+
+
+def test_no_games_gives_empty_table():
+    assert build_games([]).empty

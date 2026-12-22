@@ -1,10 +1,11 @@
-"""Download and cache games and polls from CollegeFootballData.com."""
+"""Download, cache and clean games and polls from CollegeFootballData.com."""
 
 import json
 import os
 from collections.abc import Callable
 from pathlib import Path
 
+import pandas as pd
 import requests
 from dotenv import load_dotenv
 
@@ -13,6 +14,24 @@ RAW_DIR = PROJECT_ROOT / "data" / "raw"
 API_URL = "https://api.collegefootballdata.com"
 FIRST_SEASON = 2014  # first year of the College Football Playoff
 LAST_SEASON = 2026
+
+GAME_COLUMNS = {
+    "id": "game_id",
+    "season": "season",
+    "week": "week",
+    "seasonType": "season_type",
+    "startDate": "start_date",
+    "neutralSite": "neutral_site",
+    "conferenceGame": "conference_game",
+    "homeTeam": "home_team",
+    "homeConference": "home_conference",
+    "homeClassification": "home_classification",
+    "homePoints": "home_points",
+    "awayTeam": "away_team",
+    "awayConference": "away_conference",
+    "awayClassification": "away_classification",
+    "awayPoints": "away_points",
+}
 
 
 def fetch_json(endpoint: str, params: dict) -> list[dict]:
@@ -56,3 +75,18 @@ def load_raw(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(records), encoding="utf-8")
     return records
+
+
+def build_games(records: list[dict]) -> pd.DataFrame:
+    """One row per completed game, with the home team's scoring margin.
+
+    The API also supplies Elo ratings and win probabilities. They are left out on
+    purpose: they are someone else's model, and this should begin from results.
+    """
+    games = pd.DataFrame(records, columns=[*GAME_COLUMNS, "completed"])
+    played = games["completed"].eq(True) & games["homePoints"].notna() & games["awayPoints"].notna()
+    games = games.loc[played, list(GAME_COLUMNS)].rename(columns=GAME_COLUMNS)
+    games["start_date"] = pd.to_datetime(games["start_date"], utc=True)
+    games = games.astype({"home_points": int, "away_points": int})
+    games["home_margin"] = games["home_points"] - games["away_points"]
+    return games.drop_duplicates("game_id").sort_values("start_date").reset_index(drop=True)
