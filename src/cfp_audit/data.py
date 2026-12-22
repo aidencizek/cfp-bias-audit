@@ -90,3 +90,35 @@ def build_games(records: list[dict]) -> pd.DataFrame:
     games = games.astype({"home_points": int, "away_points": int})
     games["home_margin"] = games["home_points"] - games["away_points"]
     return games.drop_duplicates("game_id").sort_values("start_date").reset_index(drop=True)
+
+
+def build_polls(records: list[dict]) -> pd.DataFrame:
+    """One row per ranked team, per poll, per week."""
+    rows = [
+        {
+            "season": week["season"],
+            "season_type": week["seasonType"],
+            "week": week["week"],
+            "poll": poll["poll"],
+            "rank": team["rank"],
+            "team": team["school"],
+            "conference": team["conference"],
+        }
+        for week in records
+        for poll in week["polls"]
+        for team in poll["ranks"]
+    ]
+    columns = ["season", "season_type", "week", "poll", "rank", "team", "conference"]
+    return pd.DataFrame(rows, columns=columns)
+
+
+def main() -> None:
+    """Download every season and print a summary to check by eye."""
+    for season in range(FIRST_SEASON, LAST_SEASON + 1):
+        games = build_games(load_raw("games", season))
+        polls = build_polls(load_raw("rankings", season))
+        print(f"{season}: {len(games)} games, polls: {sorted(polls['poll'].unique())}")
+
+
+if __name__ == "__main__":
+    main()

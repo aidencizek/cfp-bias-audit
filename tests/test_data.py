@@ -1,6 +1,6 @@
 import pytest
 
-from cfp_audit.data import build_games, load_raw
+from cfp_audit.data import build_games, build_polls, load_raw
 
 
 @pytest.fixture
@@ -96,3 +96,25 @@ def test_outside_ratings_are_not_kept():
 
 def test_no_games_gives_empty_table():
     assert build_games([]).empty
+
+
+def test_every_cleaned_column_has_values():
+    """Catches a misspelled name in GAME_COLUMNS, which pandas fills with blanks."""
+    games = build_games([make_game()])
+    assert games.notna().all().all()
+
+
+def test_polls_have_one_row_per_ranked_team():
+    ranks = [
+        {"rank": 1, "school": "Home U", "conference": "League A"},
+        {"rank": 2, "school": "Away State", "conference": "League B"},
+    ]
+    week = {
+        "season": 2025,
+        "seasonType": "regular",
+        "week": 1,
+        "polls": [{"poll": "Poll A", "ranks": ranks}, {"poll": "Poll B", "ranks": ranks[:1]}],
+    }
+    polls = build_polls([week])
+    assert len(polls) == 3
+    assert polls.loc[polls["poll"] == "Poll A", "team"].tolist() == ["Home U", "Away State"]
