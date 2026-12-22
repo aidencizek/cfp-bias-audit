@@ -15,6 +15,14 @@ API_URL = "https://api.collegefootballdata.com"
 FIRST_SEASON = 2014  # first year of the College Football Playoff
 LAST_SEASON = 2026
 
+# Extra query parameters for each endpoint. Garbage time (late blowout snaps,
+# often played by backups) is excluded from the per-game efficiency stats.
+ENDPOINT_PARAMS = {
+    "games": {"seasonType": "both", "classification": "fbs"},
+    "rankings": {"seasonType": "both"},
+    "stats/game/advanced": {"seasonType": "both", "excludeGarbageTime": "true"},
+}
+
 GAME_COLUMNS = {
     "id": "game_id",
     "season": "season",
@@ -32,6 +40,23 @@ GAME_COLUMNS = {
     "awayClassification": "away_classification",
     "awayPoints": "away_points",
 }
+
+TEAM_GAME_COLUMNS = {
+    "gameId": "game_id",
+    "season": "season",
+    "week": "week",
+    "team": "team",
+    "opponent": "opponent",
+}
+for side, prefix in [("offense", "off"), ("defense", "def")]:
+    TEAM_GAME_COLUMNS |= {
+        f"{side}.plays": f"{prefix}_plays",
+        f"{side}.ppa": f"{prefix}_epa",
+        f"{side}.successRate": f"{prefix}_success_rate",
+        f"{side}.explosiveness": f"{prefix}_explosiveness",
+        f"{side}.rushingPlays.ppa": f"{prefix}_rush_epa",
+        f"{side}.passingPlays.ppa": f"{prefix}_pass_epa",
+    }
 
 
 def fetch_json(endpoint: str, params: dict) -> list[dict]:
@@ -60,18 +85,15 @@ def load_raw(
 ) -> list[dict]:
     """Return one season of an endpoint, downloading only when needed.
 
-    Responses are saved unmodified to cache_dir/<endpoint>_<season>.json. Pass
-    refresh=True to download again, which the current season needs each week.
-    `fetch` is the download function; tests swap in a fake.
+    Responses are saved unmodified to cache_dir/<endpoint>_<season>.json, with any
+    "/" in the endpoint replaced by "_". Pass refresh=True to download again, which
+    the current season needs each week. `fetch` is the download function; tests swap in a fake.
     """
-    path = Path(cache_dir) / f"{endpoint}_{season}.json"
+    path = Path(cache_dir) / f"{endpoint.replace('/', '_')}_{season}.json"
     if path.exists() and not refresh:
         return json.loads(path.read_text(encoding="utf-8"))
 
-    params = {"year": season, "seasonType": "both"}
-    if endpoint == "games":
-        params["classification"] = "fbs"
-    records = fetch(endpoint, params)
+    records = fetch(endpoint, {"year": season, **ENDPOINT_PARAMS[endpoint]})
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(records), encoding="utf-8")
     return records
@@ -112,12 +134,58 @@ def build_polls(records: list[dict]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=columns)
 
 
+def build_team_games(records: list[dict]) -> pd.DataFrame:
+    """One row per team per game, with offensive and defensive efficiency.
+
+    EPA (expected points added, which the API calls PPA) measures how much each
+    play changed a team's expected points, given down, distance and field position.
+    Success rate is the share of plays that kept the offense on schedule. Explosiveness
+    is the average EPA of successful plays. "def_" columns are what the opponent's
+    offense did, so lower is better for those.
+    """
+    flat = pd.json_normalize(records).reindex(columns=list(TEAM_GAME_COLUMNS))
+    team_games = flat.rename(columns=TEAM_GAME_COLUMNS)
+    has_plays = (team_games["off_plays"] > 0) & (team_games["def_plays"] > 0)
+    return team_games[has_plays].drop_duplicates(["game_id", "team"]).reset_index(drop=True)
+
+
+def add_game_info(team_games: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
+    """Keep team games from the games table and add each game's context.
+
+    The stats endpoint also returns games between two FCS teams, which are not in
+    the games table; the inner merge drops them. is_home is False for both teams
+    at a neutral site.
+    """
+    info = games[
+        [
+            "game_id",
+            "season_type",
+            "start_date",
+            "neutral_site",
+            "home_team",
+            "home_classification",
+            "away_classification",
+        ]
+    ]
+    merged = team_games.merge(info, on="game_id", how="inner")
+    team_is_home = merged["team"] == merged["home_team"]
+    merged["is_home"] = team_is_home & ~merged["neutral_site"]
+    merged["opponent_classification"] = merged["away_classification"].where(
+        team_is_home, merged["home_classification"]
+    )
+    return merged.drop(columns=["home_team", "home_classification", "away_classification"])
+
+
 def main() -> None:
     """Download every season and print a summary to check by eye."""
     for season in range(FIRST_SEASON, LAST_SEASON + 1):
         games = build_games(load_raw("games", season))
         polls = build_polls(load_raw("rankings", season))
-        print(f"{season}: {len(games)} games, polls: {sorted(polls['poll'].unique())}")
+        stats = add_game_info(build_team_games(load_raw("stats/game/advanced", season)), games)
+        print(
+            f"{season}: {len(games)} games, {len(polls)} poll rows, "
+            f"{stats['game_id'].nunique()} games with stats"
+        )
 
 
 if __name__ == "__main__":
