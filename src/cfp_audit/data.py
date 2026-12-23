@@ -176,12 +176,18 @@ def add_game_info(team_games: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame
     return merged.drop(columns=["home_team", "home_classification", "away_classification"])
 
 
+def load_season(season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return one season's games and per-team efficiency stats."""
+    games = build_games(load_raw("games", season))
+    stats = add_game_info(build_team_games(load_raw("stats/game/advanced", season)), games)
+    return games, stats
+
+
 def main() -> None:
     """Download every season and print a summary to check by eye."""
     for season in range(FIRST_SEASON, LAST_SEASON + 1):
-        games = build_games(load_raw("games", season))
+        games, stats = load_season(season)
         polls = build_polls(load_raw("rankings", season))
-        stats = add_game_info(build_team_games(load_raw("stats/game/advanced", season)), games)
         print(
             f"{season}: {len(games)} games, {len(polls)} poll rows, "
             f"{stats['game_id'].nunique()} games with stats"
