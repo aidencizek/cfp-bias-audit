@@ -36,6 +36,14 @@ def league_group(team: str, conference: str, season: int) -> str:
     return SMALLER_LEAGUES
 
 
+def conference_names(games: pd.DataFrame) -> pd.Series:
+    """Return the conference name of every team in the games table."""
+    home = games.set_index("home_team")["home_conference"]
+    away = games.set_index("away_team")["away_conference"]
+    names = pd.concat([home, away])
+    return names[~names.index.duplicated()]
+
+
 def audit_season(season: int) -> pd.DataFrame:
     """Return every team's resume beside its final committee rank."""
     games, stats = load_season(season)
@@ -49,10 +57,7 @@ def audit_season(season: int) -> pd.DataFrame:
     table = table[~table["team"].isin(INELIGIBLE.get(season, []))].copy()
     table["resume_rank"] = table["resume_rank"].rank()
 
-    home = games.set_index("home_team")["home_conference"]
-    away = games.set_index("away_team")["away_conference"]
-    conferences = pd.concat([home, away])
-    conferences = conferences[~conferences.index.duplicated()]
+    conferences = conference_names(games)
     table["group"] = [league_group(team, conferences[team], season) for team in table["team"]]
     table["season"] = season
     table["committee_rank"] = table["team"].map(ranking).fillna(UNRANKED)
