@@ -102,10 +102,14 @@ def load_raw(
 def build_games(records: list[dict]) -> pd.DataFrame:
     """One row per completed game, with the home team's scoring margin.
 
+    season_type is "regular", "playoff" or "postseason". The last means ordinary
+    bowls, which no rating uses because many players opt out of them.
+
     The API also supplies Elo ratings and win probabilities. They are left out on
     purpose: they are someone else's model, and this should begin from results.
     """
-    games = pd.DataFrame(records, columns=[*GAME_COLUMNS, "completed"])
+    games = pd.DataFrame(records, columns=[*GAME_COLUMNS, "completed", "playoff"])
+    games["seasonType"] = games["seasonType"].mask(games["playoff"].notna(), "playoff")
     played = games["completed"].eq(True) & games["homePoints"].notna() & games["awayPoints"].notna()
     games = games.loc[played, list(GAME_COLUMNS)].rename(columns=GAME_COLUMNS)
     games["start_date"] = pd.to_datetime(games["start_date"], utc=True)

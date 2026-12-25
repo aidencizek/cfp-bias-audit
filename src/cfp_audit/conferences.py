@@ -50,13 +50,14 @@ def conference_table(simulated: pd.DataFrame, conferences: pd.Series) -> pd.Data
 
 
 def main() -> None:
-    """Print the conference rankings for one regular season."""
+    """Print one season's conference rankings. Add "playoff" to count playoff games."""
     season = int(sys.argv[1]) if len(sys.argv) > 1 else LAST_SEASON
     games, stats = load_season(season)
-    games = games[games["season_type"] == "regular"]
-    simulated = simulate_ratings(games, stats[stats["season_type"] == "regular"])
+    season_types = ["regular", "playoff"] if "playoff" in sys.argv[2:] else ["regular"]
+    games = games[games["season_type"].isin(season_types)]
+    simulated = simulate_ratings(games, stats[stats["season_type"].isin(season_types)])
     table = conference_table(simulated, team_conferences(games))
-    print(f"{season} regular season")
+    print(f"{season}: {' + '.join(season_types)}")
     print(table.join(nonconference_records(games)).round(1).to_string())
 
 
