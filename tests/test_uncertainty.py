@@ -21,7 +21,6 @@ def season():
     games[["home_classification", "away_classification"]] = "fbs"
     games[["home_conference", "away_conference"]] = "X"
     games["neutral_site"] = True
-    games["neutral_site"] = True
     stats["off_explosiveness"] = 1.2
     stats["off_plays"] = 60
     stats["opponent_classification"] = "fbs"
