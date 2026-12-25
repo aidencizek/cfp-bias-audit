@@ -4,6 +4,9 @@ import numpy as np
 import pandas as pd
 
 FCS_TEAM = "FCS"  # every FCS opponent is treated as one team
+INDEPENDENTS = "FBS Independents"  # not a conference
+MIN_TEAMS = 4  # leaves out the two-team Pac-12 of 2024 and 2025
+CONFERENCE_SHRINK = 1  # light, so results between conferences set each one's level
 
 # How strongly to pull each stat toward average, in games. Chosen by which values
 # best predicted held-out games. Noisier stats need more.
@@ -30,7 +33,39 @@ def pool_fcs(team_games: pd.DataFrame) -> pd.DataFrame:
     return pooled
 
 
-def adjust_stat(team_games: pd.DataFrame, stat: str, shrink: float) -> pd.DataFrame:
+def team_conferences(games: pd.DataFrame) -> pd.Series:
+    """Return the conference of each FBS team that plays in one."""
+    sides = []
+    for side in ["home", "away"]:
+        fbs = games[games[f"{side}_classification"] == "fbs"]
+        sides.append(pd.Series(fbs[f"{side}_conference"].to_numpy(), index=fbs[f"{side}_team"]))
+    conferences = pd.concat(sides)
+    conferences = conferences[~conferences.index.duplicated()]
+    sizes = conferences.map(conferences.value_counts())
+    return conferences[(conferences != INDEPENDENTS) & (sizes >= MIN_TEAMS)]
+
+
+def rating_parts(
+    teams: pd.Index, conferences: pd.Series | None, shrink: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Split each team's rating into its conference's level plus its own difference.
+
+    Teams mostly play inside their conference, so without this split every strong
+    league is pulled down toward average and every weak one is pulled up. All
+    conferences start equal; only this season's results move them. Returns one row
+    per team showing which parts it uses, and how strongly to shrink each part.
+    """
+    own = np.eye(len(teams))
+    if conferences is None:
+        return own, np.full(len(teams), shrink)
+    level = pd.get_dummies(conferences.reindex(teams), dtype=float).to_numpy()
+    shrinks = [np.full(len(teams), shrink), np.full(level.shape[1], CONFERENCE_SHRINK)]
+    return np.hstack([own, level]), np.concatenate(shrinks)
+
+
+def adjust_stat(
+    team_games: pd.DataFrame, stat: str, shrink: float, conferences: pd.Series | None = None
+) -> pd.DataFrame:
     """Return each team's opponent-adjusted offense and defense for one stat.
 
     Each offensive performance is modeled as:
@@ -43,26 +78,28 @@ def adjust_stat(team_games: pd.DataFrame, stat: str, shrink: float) -> pd.DataFr
     """
     games = pool_fcs(team_games)
     teams = pd.Index(sorted(set(games["team"]) | set(games["opponent"])))
-    n_games, n_teams = len(games), len(teams)
-    rows = np.arange(n_games)
+    parts, shrinks = rating_parts(teams, conferences, shrink)
+    n_parts = len(shrinks)
 
-    # Columns: one offense per team, one defense per team, home edge, average
-    X = np.zeros((n_games, 2 * n_teams + 2))
-    X[rows, teams.get_indexer(games["team"])] = 1
-    X[rows, n_teams + teams.get_indexer(games["opponent"])] = -1
-    X[:, -2] = np.where(games["neutral_site"], 0, np.where(games["is_home"], 1, -1))
-    X[:, -1] = 1
+    # Columns: offense parts, defense parts, home edge, average
+    offense = parts[teams.get_indexer(games["team"])]
+    defense = parts[teams.get_indexer(games["opponent"])]
+    venue = np.where(games["neutral_site"], 0, np.where(games["is_home"], 1, -1))
+    X = np.column_stack([offense, -defense, venue, np.ones(len(games))])
     y = games[f"off_{stat}"].to_numpy(dtype=float)
 
     weight = np.sqrt(games["off_plays"] / games["off_plays"].mean()).to_numpy()
-    penalty = np.sqrt(shrink) * np.eye(2 * n_teams, 2 * n_teams + 2)
+    penalty = np.diag(np.sqrt(np.concatenate([shrinks, shrinks, [0, 0]])))
     coefs = np.linalg.lstsq(
         np.vstack([X * weight[:, None], penalty]),
-        np.append(y * weight, np.zeros(2 * n_teams)),
+        np.append(y * weight, np.zeros(len(penalty))),
     )[0]
 
     return pd.DataFrame(
-        {f"off_{stat}": coefs[:n_teams], f"def_{stat}": coefs[n_teams : 2 * n_teams]},
+        {
+            f"off_{stat}": parts @ coefs[:n_parts],
+            f"def_{stat}": parts @ coefs[n_parts : 2 * n_parts],
+        },
         index=teams.rename("team"),
     )
 

@@ -3,14 +3,14 @@
 import numpy as np
 import pandas as pd
 
-from cfp_audit.efficiency import FCS_TEAM, SHRINK, adjust_stat
+from cfp_audit.efficiency import FCS_TEAM, SHRINK, adjust_stat, rating_parts, team_conferences
 
 MARGIN_CAP = 28  # winning by more than this earns nothing extra
 MARGIN_SHRINK = 2
 
 # Points per unit of each rating, fitted to predict games the ratings had not
 # seen (2014-2026, week 5 on). EPA is left out because it added no accuracy.
-WEIGHTS = {"margin": 0.77, "success_rate": 71, "explosiveness": 16}
+WEIGHTS = {"margin": 0.79, "success_rate": 66, "explosiveness": 13}
 
 
 def margin_ratings(
@@ -24,18 +24,16 @@ def margin_ratings(
     home = games["home_team"].where(games["home_classification"] == "fbs", FCS_TEAM)
     away = games["away_team"].where(games["away_classification"] == "fbs", FCS_TEAM)
     teams = pd.Index(sorted(set(home) | set(away)), name="team")
-    rows = np.arange(len(games))
+    parts, shrinks = rating_parts(teams, team_conferences(games), shrink)
 
-    # Columns: one rating per team, then the home edge
-    X = np.zeros((len(games), len(teams) + 1))
-    X[rows, teams.get_indexer(home)] = 1
-    X[rows, teams.get_indexer(away)] = -1
-    X[:, -1] = ~games["neutral_site"]
+    # Columns: rating parts, then the home edge
+    matchups = parts[teams.get_indexer(home)] - parts[teams.get_indexer(away)]
+    X = np.column_stack([matchups, ~games["neutral_site"]])
     y = games["home_margin"].clip(-cap, cap)
 
-    penalty = np.sqrt(shrink) * np.eye(len(teams), len(teams) + 1)
-    coefs = np.linalg.lstsq(np.vstack([X, penalty]), np.append(y, np.zeros(len(teams))))[0]
-    return pd.Series(coefs[:-1], index=teams)
+    penalty = np.diag(np.sqrt(np.append(shrinks, 0)))
+    coefs = np.linalg.lstsq(np.vstack([X, penalty]), np.append(y, np.zeros(len(penalty))))[0]
+    return pd.Series(parts @ coefs[:-1], index=teams)
 
 
 def team_features(games: pd.DataFrame, team_games: pd.DataFrame) -> pd.DataFrame:
@@ -44,8 +42,9 @@ def team_features(games: pd.DataFrame, team_games: pd.DataFrame) -> pd.DataFrame
     Efficiency columns are offense plus defense, so higher is better.
     """
     features = {"margin": margin_ratings(games)}
+    conferences = team_conferences(games)
     for stat in ["success_rate", "explosiveness"]:
-        adjusted = adjust_stat(team_games, stat, SHRINK[stat])
+        adjusted = adjust_stat(team_games, stat, SHRINK[stat], conferences)
         features[stat] = adjusted[f"off_{stat}"] + adjusted[f"def_{stat}"]
     return pd.DataFrame(features).fillna(0)
 

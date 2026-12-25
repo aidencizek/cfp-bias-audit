@@ -12,7 +12,7 @@ from cfp_audit.ratings import power_ratings
 # Resampling alone gives ranges that are too narrow, partly because ratings are
 # pulled toward average. In simulated seasons with known true ratings, widening
 # them by this much made 80% ranges contain the truth about 80% of the time.
-WIDEN = 1.45
+WIDEN = 1.25
 
 
 def simulate_ratings(

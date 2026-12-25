@@ -10,6 +10,7 @@ def make_games(rows):
     games = pd.DataFrame(rows, columns=["home_team", "away_team", "home_margin", "neutral_site"])
     games["home_classification"] = "fbs"
     games["away_classification"] = "fbs"
+    games[["home_conference", "away_conference"]] = "X"
     return games
 
 
