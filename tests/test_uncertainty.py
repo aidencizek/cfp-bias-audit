@@ -19,6 +19,8 @@ def season():
     games = pd.DataFrame(games, columns=["game_id", "home_team", "away_team", "home_margin"])
     stats = pd.DataFrame(stats, columns=["game_id", "team", "opponent", "off_success_rate"])
     games[["home_classification", "away_classification"]] = "fbs"
+    games[["home_conference", "away_conference"]] = "X"
+    games["neutral_site"] = True
     games["neutral_site"] = True
     stats["off_explosiveness"] = 1.2
     stats["off_plays"] = 60
