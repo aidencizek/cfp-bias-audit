@@ -81,6 +81,13 @@ def test_unplayed_games_are_dropped():
     assert build_games([make_game(), unplayed])["game_id"].tolist() == [1]
 
 
+def test_playoff_games_are_kept_apart_from_bowls():
+    playoff = make_game(id=1, seasonType="postseason", playoff={"round": "semifinal"})
+    bowl = make_game(id=2, seasonType="postseason", playoff=None)
+    season_types = build_games([playoff, bowl]).set_index("game_id")["season_type"]
+    assert season_types.to_dict() == {1: "playoff", 2: "postseason"}
+
+
 def test_duplicate_games_are_dropped():
     assert len(build_games([make_game(), make_game()])) == 1
 
