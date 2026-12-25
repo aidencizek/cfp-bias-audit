@@ -10,6 +10,9 @@ __pycache__/
 data/raw/*
 !data/raw/.gitkeep
 
+# Saved rankings: recreate with python -m cfp_audit.rankings
+rankings/
+
 .DS_Store
 .vscode/
 .idea/
