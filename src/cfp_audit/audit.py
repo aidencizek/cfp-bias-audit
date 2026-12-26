@@ -1,4 +1,4 @@
-"""Compare the playoff commitee's final rankings with what teams earned."""
+"""Compare the playoff committee's final rankings with what teams earned."""
 
 import numpy as np
 import pandas as pd
@@ -14,7 +14,7 @@ INELIGIBLE = {2023: ["James Madison"]}  # new to FBS, so the committee could not
 UNRANKED = 26  # the committee ranks 25 teams; everyone else ties for 26th
 POWER_LEAGUES = ["SEC", "Big Ten", "Big 12", "ACC"]
 SMALLER_LEAGUES = "Smaller leagues"
-FAIR_NOISE = 0.4  # makes a smiluated fair committee miss by as much as the real one
+FAIR_NOISE = 0.4  # makes a simulated fair committee miss by as much as the real one
 
 
 def final_ranking(polls: pd.DataFrame) -> tuple[pd.Series, int]:
@@ -44,8 +44,12 @@ def conference_names(games: pd.DataFrame) -> pd.Series:
     return names[~names.index.duplicated()]
 
 
-def audit_season(season: int) -> pd.DataFrame:
-    """Return every team's resume beside its final committee rank."""
+def audit_season(season: int, handicap: float = 0) -> pd.DataFrame:
+    """Return every team's resume beside its final committee rank.
+
+    handicap lowers every smaller-league team's rating by that many points, to test
+    whether the results depend on those ratings being exactly right.
+    """
     games, stats = load_season(season)
     ranking, week = final_ranking(build_polls(load_raw("rankings", season)))
 
@@ -53,12 +57,17 @@ def audit_season(season: int) -> pd.DataFrame:
     games = games[(games["season_type"] == "regular") & (games["week"] < week)]
     stats = stats[(stats["season_type"] == "regular") & (stats["week"] < week)]
 
-    table = resume_table(games, power_ratings(games, stats)).rename_axis("team").reset_index()
+    conferences = conference_names(games)
+    groups = pd.Series({t: league_group(t, name, season) for t, name in conferences.items()})
+    ratings = power_ratings(games, stats)
+    ratings -= handicap * (groups.reindex(ratings.index) == SMALLER_LEAGUES)
+
+    table = resume_table(games, ratings).rename_axis("team").reset_index()
     table = table[~table["team"].isin(INELIGIBLE.get(season, []))].copy()
     table["resume_rank"] = table["resume_rank"].rank()
 
-    conferences = conference_names(games)
-    table["group"] = [league_group(team, conferences[team], season) for team in table["team"]]
+    table["group"] = table["team"].map(groups)
+    table["power"] = table["team"].map(ratings)
     table["season"] = season
     table["committee_rank"] = table["team"].map(ranking).fillna(UNRANKED)
     table["score"] = -norm.ppf(table["benchmark_chance"].clip(1e-9, 1 - 1e-9))
@@ -126,10 +135,15 @@ def group_table(audit: pd.DataFrame, draws: int = 2000, seed: int = 0) -> pd.Dat
     return table.sort_values("bias", ascending=False)
 
 
+def audit_all(handicap: float = 0) -> pd.DataFrame:
+    """Return the audit of every season in one table."""
+    seasons = [s for s in range(FIRST_SEASON, LAST_SEASON + 1) if s not in SKIPPED_SEASONS]
+    return pd.concat([audit_season(s, handicap) for s in seasons], ignore_index=True)
+
+
 def main() -> None:
     """Print the audit by league and the largest single disagreements."""
-    seasons = [s for s in range(FIRST_SEASON, LAST_SEASON + 1) if s not in SKIPPED_SEASONS]
-    audit = pd.concat([audit_season(season) for season in seasons], ignore_index=True)
+    audit = audit_all()
     print(group_table(audit).round(1).to_string())
 
     audit["gap"] = rank_gaps(audit["resume_rank"], audit["committee_rank"]).astype(int)
