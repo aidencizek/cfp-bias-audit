@@ -103,9 +103,10 @@ python -m cfp_audit.data
 | Command | What it does |
 |---|---|
 | `python -m cfp_audit.rankings 2025` | Ranks every FBS team and saves a CSV |
+| `python -m cfp_audit.weekly Missouri` | Shows a 2026 team week by week; use a week number for that top 25, or nothing to compare with the AP |
 | `python -m cfp_audit.conferences 2025 playoff` | Ranks conferences, here with playoff games |
 | `python -m cfp_audit.audit` | Compares the committee with the resumes, uncorrected |
-| `python -m cfp_audit.audit_checks` | Repeats the audit with the 3-points correction and loss counting |
+| `python -m cfp_audit.audit_checks` | Repeats the audit with the 3-point correction and loss counting |
 | `python -m cfp_audit.backtest` | Tests the ratings on unseen games |
 | `python -m cfp_audit.validation` | Checks the settings chosen by hand |
 | `python -m cfp_audit.coverage` | Tests the uncertainty ranges on simulated seasons |
