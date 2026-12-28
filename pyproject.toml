@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+app = ["streamlit>=1.50", "plotly>=5.22"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
