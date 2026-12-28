@@ -26,4 +26,5 @@ def test_average_gap_ignores_teams_outside_both_top_25s():
 def test_noisier_committees_disagree_more():
     audit = pd.DataFrame({"score": np.random.default_rng(0).normal(0, 1, 130), "season": 2025})
     audit["resume_rank"] = audit["score"].rank(ascending=False)
+    audit["noise"] = 0.4
     assert noise_gaps(audit, draws=20).is_monotonic_increasing

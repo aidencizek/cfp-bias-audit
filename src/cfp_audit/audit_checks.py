@@ -1,10 +1,10 @@
-"""Test whether the audit's findings survive two fair objections."""
+"""Test whether the audit's findings survive three fair objections."""
 
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
-from cfp_audit.audit import SMALLER_LEAGUES, UNRANKED, audit_all, group_table
+from cfp_audit.audit import FAIR_NOISE, SMALLER_LEAGUES, UNRANKED, audit_all, group_table
 
 HANDICAP = 3  # points taken off every smaller-league team in the second check
 FACTORS = ["score", "losses", "power"]
@@ -59,13 +59,14 @@ def committee_weights(audit: pd.DataFrame, draws: int = 100, seed: int = 0) -> p
 
 
 def main() -> None:
-    """Print both checks, separately and together."""
-    for handicap in [0, HANDICAP]:
-        audit = audit_all(handicap)
-        print(f"\nSmaller leagues rated {handicap} points lower")
-        print(group_table(audit).round(1).to_string())
-        print("\nWhat moves a team up, counting losses and power")
-        print(committee_weights(audit).round(2).to_string())
+    """Print every check for both ways of scoring resumes."""
+    for method in FAIR_NOISE:
+        for handicap in [0, HANDICAP]:
+            audit = audit_all(handicap, method)
+            print(f"\nResumes scored by {method}, smaller leagues rated {handicap} points lower")
+            print(group_table(audit).round(1).to_string())
+            print("\nWhat moves a team up, counting losses and power")
+            print(committee_weights(audit).round(2).to_string())
 
 
 if __name__ == "__main__":
