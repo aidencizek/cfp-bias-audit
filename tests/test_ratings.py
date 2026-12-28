@@ -43,6 +43,13 @@ def test_blowouts_are_capped():
     assert blowout["A"] == pytest.approx(at_cap["A"])
 
 
+def test_one_point_win_is_worth_much_more_than_one_point_loss():
+    games = make_games([("A", "X", 1, True), ("B", "X", -1, True)])
+    with_bonus = margin_ratings(games)
+    without = margin_ratings(games, win_bonus=0)
+    assert with_bonus["A"] - with_bonus["B"] == pytest.approx(8 * (without["A"] - without["B"]))
+
+
 def test_fcs_teams_are_pooled():
     games = make_games([("A", "Tiny", 30, False), ("B", "Small", 40, False)])
     games["away_classification"] = "fcs"

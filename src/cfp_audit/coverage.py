@@ -33,7 +33,7 @@ class TrueSeason:
         self.conferences = team_conferences(self.games)
 
         # The truth: real ratings, stretched. Each game's error is what they leave over.
-        self.truth = margin_ratings(self.games, cap=99) * STRETCH["margin"]
+        self.truth = margin_ratings(self.games, cap=99, win_bonus=0) * STRETCH["margin"]
         home = self.games["home_team"].where(self.games["home_classification"] == "fbs", FCS_TEAM)
         away = self.games["away_team"].where(self.games["away_classification"] == "fbs", FCS_TEAM)
         edge = np.where(self.games["neutral_site"], 0, HOME_EDGE)
