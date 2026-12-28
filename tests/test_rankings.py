@@ -15,6 +15,7 @@ def table():
     games = pd.DataFrame(rows, columns=columns)
     games[["home_classification", "away_classification"]] = "fbs"
     games["neutral_site"] = True
+    games["title_game"] = False
     return full_rankings(games, RATINGS, pd.Series({"B": 1}))
 
 

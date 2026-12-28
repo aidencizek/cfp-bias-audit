@@ -14,22 +14,26 @@ team earned on the field, over 12 seasons (2014-2026, without 2020).
 losses and power rating, the committee treats a power-league team as if it had about two
 fewer losses than a smaller-league team.
 
-**There is no sign that it favors the SEC over the Big Ten or Big 12.** SEC teams are
-ranked slightly lower than their resumes, mostly because the committee punishes losses
-more heavily than the resumes do.
+**There is no clear sign that it favors the SEC over the Big Ten or Big 12.** The three
+get nearly the same boost once losses and power rating are counted.
 
-| League | Teams | Spots higher (+) or lower (-) than earned | 95% range |
-|---|---|---|---|
-| Pac-12 (through 2023) | 39 | +2.8 | 1.2 to 4.7 |
-| Notre Dame | 10 | +1.2 | 0.4 to 2.2 |
-| ACC | 41 | +1.0 | 0.4 to 1.7 |
-| Big 12 | 46 | +0.3 | -1.1 to 1.6 |
-| Big Ten | 66 | 0.0 | -1.2 to 1.2 |
-| Smaller leagues | 41 | -1.3 | -2.5 to -0.1 |
-| SEC | 89 | -1.4 | -2.3 to -0.5 |
+The audit scores resumes two ways. "Points" uses this project's own rules for how
+much losses hurt. "Record" uses only wins, losses and schedule. A finding is only trusted
+if both agree. Numbers are spots higher (+) or lower (-) than earned, with 95% ranges:
+
+| League | Points | Record |
+|---|---|---|
+| Pac-12 (through 2023) | +3.8 (2.5 to 5.5) | +2.6 (1.0 to 4.4) |
+| ACC | +1.8 (0.8 to 2.7) | +1.1 (0.5 to 1.7) |
+| Notre Dame | +1.7 (0.4 to 2.9) | +1.2 (0.2 to 2.2) |
+| Big 12 | +1.4 (0.6 to 2.4) | +0.4 (-0.9 to 1.7) |
+| Big Ten | +0.7 (-0.3 to 1.6) | +0.1 (-1.2 to 1.3) |
+| SEC | +0.6 (-0.2 to 1.4) | -1.5 (-2.3 to -0.5) | 
+| Smaller leagues | -5.7 (-6.5 to -5.0) | -1.3 (-2.4 to -0.2) |
 
 This table corrects for a flaw in the ratings, which overrate smaller leagues by
-about 3 points. Without the correction, smaller leagues rank 2.9 spots too low.
+about 3 points. Without the correction, smaller leagues rank 6.4 (points) or 3.0
+(record) spots too low.
 
 These are patterns, not motives. The committee may weigh things this project does
 not measure, such as injuries.
@@ -40,26 +44,30 @@ not measure, such as injuries.
 | Utah | 13-0 | 1 | 5 | 2 |
 | Georgia | 12-1 | 2 | 1 | 1 |
 | Wake Forest | 12-1 | 3 | 6 | 4 |
-| Texas | 10-3 | 4 | 4 | 5 |
-| Notre Dame | 11-1 | 5 | 2 | 3 |
+| Notre Dame | 11-1 | 4 | 2 | 3 |
+| Miami | 11-2 | 5 | 9 | 7 |
 
 Conferences by average power rating, in points better than an average FBS team:
 
 | Conference | Average | 80% range |
 |---|---|---|
-| SEC | 14.4 | 11.1 to 17.4 |
-| Big Ten | 9.0 | 6.1 to 11.6 |
-| Big 12 | 9.0 | 5.9 to 11.7 |
-| ACC | 4.6 | 2.0 to 7.2 |
-| Pac-12 | -3.2 | -7.1 to 0.6 |
+| SEC | 14.5 | 11.2 to 17.5 |
+| Big 12 | 9.0 | 6.0 to 11.8 |
+| Big Ten | 8.9 | 6.1 to 11.7 |
+| ACC | 4.8 | 2.1 to 7.7 |
+| Pac-12 | -3.4 | -7.4 to 0.3 |
 
 ## How it works
 
 1. **Power rating: how strong is a team?** Combines scoring margin, success rate and
    explosiveness, adjusted for opponent and home field. Wins by more than 28 points
-   earn nothing extra, and garbage time is left out of the efficiency stats.
-2. **Resume: what did a team earn?** Asks how often an average top-12 team would match
-   its record against the same schedule. Only wins and losses count, not the score.
+   earn nothing extra, a win is worth 7 points more than its margin, and garbage time
+   is left out of the efficiency stats.
+2. **Resume: what did a team earn?** Compares every result with what an average top-12
+   team would do. Beating a good team earns more, and an easy win never hurts. A loss
+   costs more against a weak team, by a big margin, or after earlier losses. Losing
+   a conference title game counts as half a loss, and near ties go to the team that won
+   their game.
 3. **Audit: did the committee agree?** Compares resume rank with committee rank, then
    subtracts the gaps that a fair but imperfect committee would produce.
 
@@ -70,16 +78,18 @@ option for conference rankings only.
 
 | Test | Result |
 |---|---|
-| Winners picked in 6,933 games the ratings had not seen | 71.7% |
+| Winners picked in 6,933 games the ratings had not seen | 71.8% |
 | Average miss on those games | 12.9 points |
-| 80% ranges that held the truth in simulated seasons | 82% of teams, 77% of conferences |
+| 80% ranges that held the truth in simulated seasons | 82% of teams, 76% of conferences |
 
 ## Limits 
 
 - Ratings overrate smaller leagues by about 3 points. The cause is not known, and the
   size of the correction affects the size of the finding.
-- The smaller-league result in the table only just excludes zero. The two-loss gap is
-  the stronger evidence.
+- How much losses hurt is a judgement about fairness, not something fitted to data. That
+  is why the audit also uses the record method.
+- The size of the smaller-league gap depends on the method: 5.7 spots or 1.3. The two-loss
+  gap holds under both, so it is the stronger evidence.
 - The audit covers 12 seasons, so its ranges are rough.
 - The model uses conference membership to estimate how strong each league is. Every league
   starts equal, and only that season's games move it.
@@ -106,7 +116,7 @@ python -m cfp_audit.data
 | `python -m cfp_audit.weekly Missouri` | Shows a 2026 team week by week; use a week number for that top 25, or nothing to compare with the AP |
 | `python -m cfp_audit.conferences 2025 playoff` | Ranks conferences, here with playoff games |
 | `python -m cfp_audit.audit` | Compares the committee with the resumes, uncorrected |
-| `python -m cfp_audit.audit_checks` | Repeats the audit with the 3-point correction and loss counting |
+| `python -m cfp_audit.audit_checks` | Repeats the audit both ways, with the 3-point correction and loss counting |
 | `python -m cfp_audit.backtest` | Tests the ratings on unseen games |
 | `python -m cfp_audit.validation` | Checks the settings chosen by hand |
 | `python -m cfp_audit.coverage` | Tests the uncertainty ranges on simulated seasons |

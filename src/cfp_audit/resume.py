@@ -15,6 +15,12 @@ from cfp_audit.ratings import power_ratings
 GAME_SD = 15.5  # how far results typically land from the predicted margin
 HOME_EDGE = 2.5
 BENCHMARK_SIZE = 12  # the benchmark is an average top-12 team
+# How much losses hurt. These are judgements about fairness, not fitted to data.
+BLOWOUT_LOSS = 28  # losing by this much or more gets the full extra penalty
+BLOWOUT_EXTRA = 0.5  # that penalty: 50% more
+EXTRA_PER_LOSS = 0.25  # added to the second loss, twice that to the third, and so on
+TITLE_LOSS = 0.5  # losing a conference title game counts as half a loss
+NEARLY_TIED = 0.25  # scores this close are settled by who won the game between them
 
 
 def team_schedules(games: pd.DataFrame) -> pd.DataFrame:
@@ -22,12 +28,15 @@ def team_schedules(games: pd.DataFrame) -> pd.DataFrame:
     home = games["home_team"].where(games["home_classification"] == "fbs", FCS_TEAM)
     away = games["away_team"].where(games["away_classification"] == "fbs", FCS_TEAM)
     edge = np.where(games["neutral_site"], 0, HOME_EDGE)
-    won = games["home_margin"] > 0
+    margin = games["home_margin"]
     sides = [
-        pd.DataFrame({"team": home, "opponent": away, "edge": edge, "won": won}),
-        pd.DataFrame({"team": away, "opponent": home, "edge": -edge, "won": ~won}),
+        pd.DataFrame({"team": home, "opponent": away, "edge": edge, "margin": margin}),
+        pd.DataFrame({"team": away, "opponent": home, "edge": -edge, "margin": -margin}),
     ]
-    schedules = pd.concat(sides, ignore_index=True)
+    schedules = pd.concat(
+        [side.assign(title_game=games["title_game"]) for side in sides], ignore_index=True
+    )
+    schedules["won"] = schedules["margin"] > 0
     return schedules[schedules["team"] != FCS_TEAM]
 
 
@@ -43,13 +52,49 @@ def chance_of_at_least(wins: int, chances: np.ndarray) -> float:
     return float(totals[wins:].sum())
 
 
-def resume_table(games: pd.DataFrame, ratings: pd.Series) -> pd.DataFrame:
-    """Return each team's record and how hard it was to achieve, best first.
+def loss_penalty(chances: pd.Series, margins: pd.Series) -> float:
+    """Return the total cost of a team's losses.
 
-    Every team is replaced by the same benchmark: an average top-12 team.
-    benchmark_chance is how often that team would do at least as well against the
-    same schedule, so lower is more impressive. wins_above is actual wins minus the
-    benchmark's expected wins. A win counts the same whatever the score.
+    chances holds the benchmark's chance of winning each lost game. Squaring it
+    makes losing to a weak team far worse than losing to a strong one. Bigger
+    losses cost more. Each loss after the first also adds a growing flat amount,
+    whoever it was to, so losses add up even against great teams.
+    """
+    blowout = (-margins).clip(upper=BLOWOUT_LOSS) / BLOWOUT_LOSS
+    costs = 2 * chances**2 * (1 + BLOWOUT_EXTRA * blowout)
+    return float(costs.sum() + EXTRA_PER_LOSS * np.arange(len(costs)).sum())
+
+
+def total_penalty(losses: pd.DataFrame) -> float:
+    """Return the cost of a team's losses, counting a title game loss as TITLE_LOSS of one.
+
+    Only good teams reach a title game, and those that stay home risk nothing.
+    """
+    others = losses[~losses["title_game"]]
+    without = loss_penalty(others["chance"], others["margin"])
+    return without + TITLE_LOSS * (loss_penalty(losses["chance"], losses["margin"]) - without)
+
+
+def break_ties(table: pd.DataFrame, schedules: pd.DataFrame) -> pd.DataFrame:
+    """Move a team above the one just ahead if it beat them and they are nearly tied."""
+    wins = schedules[schedules["won"]].groupby(["team", "opponent"]).size()
+    order = list(table.index)
+    for i in range(len(order) - 1):
+        ahead, behind = order[i], order[i + 1]
+        beat_them = wins.get((behind, ahead), 0) > wins.get((ahead, behind), 0)
+        if beat_them and table.loc[ahead, "score"] - table.loc[behind, "score"] <= NEARLY_TIED:
+            order[i], order[i + 1] = behind, ahead
+    return table.loc[order]
+
+
+def resume_table(games: pd.DataFrame, ratings: pd.Series) -> pd.DataFrame:
+    """Return each team's record and what it earned, best first.
+
+    Every game is judged by the chance that a benchmark, an average top-12 team,
+    would have won it. A win earns more the lower that chance, and never costs anything,
+    whatever the score. Losses cost total_penalty, and break_ties settles near ties.
+    benchmark_chance is how often the benchmark would do at least as well overall, a
+    second opinion for the audit.
     """
     benchmark = ratings.drop(FCS_TEAM, errors="ignore").nlargest(BENCHMARK_SIZE).mean()
     schedules = team_schedules(games)
@@ -58,15 +103,16 @@ def resume_table(games: pd.DataFrame, ratings: pd.Series) -> pd.DataFrame:
 
     rows = {}
     for team, played in schedules.groupby("team"):
-        wins = int(played["won"].sum())
+        wins, losses = played[played["won"]], played[~played["won"]]
+        earned = float((1 - wins["chance"]).sum())
         rows[team] = {
-            "wins": wins,
-            "losses": len(played) - wins,
-            "benchmark_chance": chance_of_at_least(wins, played["chance"].to_numpy()),
-            "wins_above": wins - played["chance"].sum(),
+            "wins": len(wins),
+            "losses": len(losses),
+            "benchmark_chance": chance_of_at_least(len(wins), played["chance"].to_numpy()),
+            "score": earned - total_penalty(losses),
         }
-    table = pd.DataFrame.from_dict(rows, orient="index")
-    table = table.sort_values(["benchmark_chance", "wins_above"], ascending=[True, False])
+    table = pd.DataFrame.from_dict(rows, orient="index").sort_values("score", ascending=False)
+    table = break_ties(table, schedules)
     table["resume_rank"] = range(1, len(table) + 1)
     return table
 

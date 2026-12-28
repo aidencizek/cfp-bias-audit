@@ -6,20 +6,26 @@ import pandas as pd
 from cfp_audit.efficiency import FCS_TEAM, SHRINK, adjust_stat, rating_parts, team_conferences
 
 MARGIN_CAP = 28  # winning by more than this earns nothing extra
+WIN_BONUS = 7  # points added for winning, so a close win beats a close loss
 MARGIN_SHRINK = 2
 
 # Points per unit of each rating, fitted to predict games the ratings had not
 # seen (2014-2026, week 5 on). EPA is left out because it added no accuracy.
-WEIGHTS = {"margin": 0.79, "success_rate": 66, "explosiveness": 13}
+WEIGHTS = {"margin": 0.56, "success_rate": 73, "explosiveness": 15}
 
 
 def margin_ratings(
-    games: pd.DataFrame, shrink: float = MARGIN_SHRINK, cap: int = MARGIN_CAP
+    games: pd.DataFrame,
+    shrink: float = MARGIN_SHRINK,
+    cap: int = MARGIN_CAP,
+    win_bonus: float = WIN_BONUS,
 ) -> pd.Series:
     """Rate teams by scoring margin, adjusted for opponent and home field.
 
     Each game is modeled as:
         home margin = home rating - away rating + home edge + noise
+
+    The winner first gets win_bonus extra points.
     """
     home = games["home_team"].where(games["home_classification"] == "fbs", FCS_TEAM)
     away = games["away_team"].where(games["away_classification"] == "fbs", FCS_TEAM)
@@ -29,7 +35,8 @@ def margin_ratings(
     # Columns: rating parts, then the home edge
     matchups = parts[teams.get_indexer(home)] - parts[teams.get_indexer(away)]
     X = np.column_stack([matchups, ~games["neutral_site"]])
-    y = games["home_margin"].clip(-cap, cap)
+    margin = games["home_margin"].clip(-cap, cap)
+    y = margin + win_bonus * np.sign(margin)
 
     penalty = np.diag(np.sqrt(np.append(shrinks, 0)))
     coefs = np.linalg.lstsq(np.vstack([X, penalty]), np.append(y, np.zeros(len(penalty))))[0]

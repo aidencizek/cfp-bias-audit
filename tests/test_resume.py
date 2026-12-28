@@ -3,7 +3,14 @@ import pandas as pd
 import pytest
 
 from cfp_audit.efficiency import FCS_TEAM
-from cfp_audit.resume import HOME_EDGE, chance_of_at_least, resume_table, team_schedules
+from cfp_audit.resume import (
+    HOME_EDGE,
+    break_ties,
+    chance_of_at_least,
+    loss_penalty,
+    resume_table,
+    team_schedules,
+)
 
 RATINGS = pd.Series({"A": 10.0, "B": 10.0, "Strong": 20.0, "Weak": -20.0, FCS_TEAM: -30.0})
 
@@ -13,6 +20,7 @@ def make_games(rows):
     games = pd.DataFrame(rows, columns=["home_team", "away_team", "home_margin", "neutral_site"])
     games["home_classification"] = "fbs"
     games["away_classification"] = "fbs"
+    games["title_game"] = False
     return games
 
 
@@ -41,6 +49,27 @@ def test_chance_of_at_least_matches_coin_flips():
     assert chance_of_at_least(2, flips) == pytest.approx(0.25)
 
 
+def penalty(*losses):
+    """Return the cost of (benchmark chance, margin) losses."""
+    chances, margins = zip(*losses, strict=True)
+    return loss_penalty(pd.Series(chances), pd.Series(margins))
+
+
+def test_losing_to_a_weak_team_costs_more():
+    assert penalty((0.9, -7)) > 3 * penalty((0.5, -7))
+
+
+def test_blowout_losses_cost_more_up_to_a_limit():
+    assert penalty((0.5, -28)) > penalty((0.5, -1))
+    assert penalty((0.5, -50)) == penalty((0.5, -28))
+
+
+def test_easy_wins_never_hurt():
+    one = resume_table(make_games([("A", "Strong", 1, True)]), RATINGS)
+    two = resume_table(make_games([("A", "Strong", 1, True), ("A", "Weak", 1, True)]), RATINGS)
+    assert two.loc["A", "score"] >= one.loc["A", "score"]
+
+
 def test_same_record_against_harder_schedule_ranks_higher():
     games = make_games([("A", "Strong", 1, True), ("B", "Weak", 1, True)])
     table = resume_table(games, RATINGS)
@@ -50,10 +79,33 @@ def test_same_record_against_harder_schedule_ranks_higher():
 def test_margin_of_victory_does_not_matter():
     close = resume_table(make_games([("A", "B", 1, True)]), RATINGS)
     blowout = resume_table(make_games([("A", "B", 50, True)]), RATINGS)
-    pd.testing.assert_frame_equal(close, blowout)
+    assert close.loc["A", "score"] == blowout.loc["A", "score"]
 
 
 def test_road_win_is_worth_more_than_home_win():
     games = make_games([("A", "Strong", 3, False), ("Strong", "B", -3, False)])
     table = resume_table(games, RATINGS)
-    assert table.loc["B", "wins_above"] > table.loc["A", "wins_above"]
+    assert table.loc["B", "score"] > table.loc["A", "score"]
+
+
+def test_each_loss_costs_more_than_the_last():
+    one, two, three = (penalty(*[(0.5, -7)] * losses) for losses in [1, 2, 3])
+    assert three - two > two - one > one
+
+
+def test_title_game_loss_costs_half():
+    games = make_games([("A", "Strong", -7, True)])
+    full = resume_table(games, RATINGS).loc["A", "score"]
+    half = resume_table(games.assign(title_game=True), RATINGS).loc["A", "score"]
+    assert half == pytest.approx(full / 2)
+
+
+def tied_table(gap):
+    """B beat A, but A's score is higher by gap."""
+    table = pd.DataFrame({"score": [gap, 0.0]}, index=["A", "B"])
+    return break_ties(table, team_schedules(make_games([("B", "A", 3, True)])))
+
+
+def test_head_to_head_only_settles_near_ties():
+    assert tied_table(0.1).index.tolist() == ["B", "A"]
+    assert tied_table(1.0).index.tolist() == ["A", "B"]

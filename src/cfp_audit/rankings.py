@@ -30,7 +30,7 @@ def full_rankings(games: pd.DataFrame, ratings: pd.Series, committee: pd.Series)
             "conference": conference_names(games).reindex(resumes.index),
             "wins": resumes["wins"],
             "losses": resumes["losses"],
-            "wins_above": resumes["wins_above"].round(2),
+            "score": resumes["score"].round(2),
             "power_rating": power.round(1),
         }
     )

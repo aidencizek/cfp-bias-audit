@@ -23,7 +23,7 @@ from cfp_audit.resume import GAME_SD, HOME_EDGE
 
 STATS = ["success_rate", "explosiveness"]  # the two stats in the power rating
 SHRINKS = [1, 2, 4, 8, 16, 32]
-NOISES = [0.2, 0.3, 0.4, 0.5, 0.6]
+NOISE_SCALES = [0.5, 0.75, 1, 1.25, 1.5]  # multiples of the noise in use
 FOLDS = 4
 
 
@@ -99,15 +99,15 @@ def average_gap(audit: pd.DataFrame, committee_rank: pd.Series) -> float:
 
 
 def noise_gaps(audit: pd.DataFrame, draws: int = 50, seed: int = 0) -> pd.Series:
-    """Return the average gap a fair committee would have at each noise level."""
+    """Return the average gap a fair committee would have at each multiple of the noise."""
     rng = np.random.default_rng(seed)
     gaps = {}
-    for noise in NOISES:
+    for scale in NOISE_SCALES:
         drawn = []
         for _ in range(draws):
-            seen = audit["score"] + rng.normal(0, noise, len(audit))
+            seen = audit["score"] + scale * audit["noise"] * rng.normal(0, 1, len(audit))
             drawn.append(average_gap(audit, seen.groupby(audit["season"]).rank(ascending=False)))
-        gaps[noise] = np.mean(drawn)
+        gaps[scale] = np.mean(drawn)
     return pd.Series(gaps)
 
 
@@ -147,10 +147,12 @@ def main() -> None:
     print(f"Smaller leagues overrated by {lean.mean():.1f} points in {len(mixed)} games")
     print(f"Seasons where they were overrated: {(by_season > 0).sum()} of {len(by_season)}")
 
-    audit = audit_all()
-    print(f"\nReal committee's average gap: {average_gap(audit, audit['committee_rank']):.2f}")
-    print(f"Fair committee's average gap at each noise level (in use: {FAIR_NOISE})")
-    print(noise_gaps(audit).round(2).to_string())
+    for method, noise in FAIR_NOISE.items():
+        audit = audit_all(method=method)
+        real = average_gap(audit, audit["committee_rank"])
+        print(f"\nResumes scored by {method}. Real committee's average gap: {real:.2f}")
+        print(f"Fair committee's average gap at multiples of the noise in use ({noise})")
+        print(noise_gaps(audit).round(2).to_string())
 
 
 if __name__ == "__main__":

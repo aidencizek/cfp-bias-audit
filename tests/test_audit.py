@@ -13,6 +13,7 @@ def make_audit(push):
         table = pd.DataFrame({"score": rng.normal(0, 1, 80), "group": ["A", "B"] * 40})
         seen = table["score"] + rng.normal(0, 0.4, 80) + push * (table["group"] == "A")
         table["season"] = season
+        table["noise"] = 0.4
         table["resume_rank"] = table["score"].rank(ascending=False)
         table["committee_rank"] = seen.rank(ascending=False).clip(upper=26)
         seasons.append(table)
