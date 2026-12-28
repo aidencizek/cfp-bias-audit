@@ -180,9 +180,38 @@ def add_game_info(team_games: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame
     return merged.drop(columns=["home_team", "home_classification", "away_classification"])
 
 
+def find_title_games(games: pd.DataFrame, season: int) -> pd.Series:
+    """Mark conference title games, which the API does not label the same way each year.
+
+    They start the Friday before December's first Saturday. A title game is the only
+    game inside its conference that week, or the only one at a neutral site.
+    Army-Navy comes later and is never one.
+    """
+    december = pd.Timestamp(season, 12, 1, tz="America/New_York")
+    friday = december + pd.Timedelta(days=(5 - december.weekday()) % 7 - 1)
+    academies = ["Army", "Navy"]
+    army_navy = games["home_team"].isin(academies) & games["away_team"].isin(academies)
+    late = games[
+        (games["season_type"] == "regular")
+        & (games["start_date"] >= friday)
+        & (games["home_conference"] == games["away_conference"])
+        & (games["home_conference"] != "FBS Independents")
+        & ~army_navy
+    ]
+    found = []
+    for _, played in late.groupby("home_conference"):
+        final_week = played[played["week"] == played["week"].max()]
+        neutral = final_week[final_week["neutral_site"]]
+        for candidates in [final_week, neutral]:
+            if len(candidates) == 1:
+                found.append(candidates.index[0])
+    return pd.Series(games.index.isin(found), index=games.index)
+
+
 def load_season(season: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return one season's games and per-team efficiency stats."""
     games = build_games(load_raw("games", season))
+    games["title_game"] = find_title_games(games, season)
     stats = add_game_info(build_team_games(load_raw("stats/game/advanced", season)), games)
     return games, stats
 

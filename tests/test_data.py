@@ -1,6 +1,13 @@
 import pytest
 
-from cfp_audit.data import add_game_info, build_games, build_polls, build_team_games, load_raw
+from cfp_audit.data import (
+    add_game_info,
+    build_games,
+    build_polls,
+    build_team_games,
+    find_title_games,
+    load_raw,
+)
 
 
 @pytest.fixture
@@ -86,6 +93,23 @@ def test_playoff_games_are_kept_apart_from_bowls():
     bowl = make_game(id=2, seasonType="postseason", playoff=None)
     season_types = build_games([playoff, bowl]).set_index("game_id")["season_type"]
     assert season_types.to_dict() == {1: "playoff", 2: "postseason"}
+
+
+def test_title_games_are_found():
+    """The only conference game that weekend counts, unless it is Army-Navy."""
+    late = {"awayConference": "League A", "startDate": "2025-12-06T20:00:00.000Z", "week": 15}
+    title = make_game(id=1, **late)
+    earlier = make_game(id=2, awayConference="League A")
+    academies = {"homeTeam": "Army", "awayTeam": "Navy", "homeConference": "League A"}
+    army_navy = make_game(id=3, **{**late, **academies, "week": 16})
+    games = build_games([title, earlier, army_navy])
+    assert games.loc[find_title_games(games, 2025), "game_id"].tolist() == [1]
+
+
+def test_neutral_site_picks_the_title_game():
+    late = {"awayConference": "League A", "startDate": "2025-12-06T20:00:00.000Z"}
+    games = build_games([make_game(id=1, **late), make_game(id=2, neutralSite=True, **late)])
+    assert games.loc[find_title_games(games, 2025), "game_id"].tolist() == [2]
 
 
 def test_duplicate_games_are_dropped():
