@@ -37,15 +37,19 @@ def full_rankings(games: pd.DataFrame, ratings: pd.Series, committee: pd.Series)
     return table.rename_axis("team").sort_values("resume_rank")
 
 
-def main() -> None:
-    """Print and save every team's ranking for one regular season."""
-    season = int(sys.argv[1]) if len(sys.argv) > 1 else LAST_SEASON
+def season_rankings(season: int) -> pd.DataFrame:
+    """Return the full rankings for one regular season."""
     games, stats = load_season(season)
     games = games[games["season_type"] == "regular"]
     ratings = power_ratings(games, stats[stats["season_type"] == "regular"])
     committee, _ = final_ranking(build_polls(load_raw("rankings", season)))
+    return full_rankings(games, ratings, committee)
 
-    table = full_rankings(games, ratings, committee)
+
+def main() -> None:
+    """Print and save every team's ranking for one regular season."""
+    season = int(sys.argv[1]) if len(sys.argv) > 1 else LAST_SEASON
+    table = season_rankings(season)
     print(table.to_string())
 
     OUTPUT_DIR.mkdir(exist_ok=True)
