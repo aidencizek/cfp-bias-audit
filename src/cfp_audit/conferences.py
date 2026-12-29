@@ -49,16 +49,22 @@ def conference_table(simulated: pd.DataFrame, conferences: pd.Series) -> pd.Data
     return table.sort_values("average", ascending=False)
 
 
-def main() -> None:
-    """Print one season's conference rankings. Add "playoff" to count playoff games."""
-    season = int(sys.argv[1]) if len(sys.argv) > 1 else LAST_SEASON
+def season_conferences(season: int, playoff: bool = False) -> pd.DataFrame:
+    """Return one season's conference rankings, counting playoff games if asked."""
     games, stats = load_season(season)
-    season_types = ["regular", "playoff"] if "playoff" in sys.argv[2:] else ["regular"]
+    season_types = ["regular", "playoff"] if playoff else ["regular"]
     games = games[games["season_type"].isin(season_types)]
     simulated = simulate_ratings(games, stats[stats["season_type"].isin(season_types)])
     table = conference_table(simulated, team_conferences(games))
-    print(f"{season}: {' + '.join(season_types)}")
-    print(table.join(nonconference_records(games)).round(1).to_string())
+    return table.join(nonconference_records(games)).rename_axis("conference")
+
+
+def main() -> None:
+    """Print one season's conference rankings. Add "playoff" to count playoff games."""
+    season = int(sys.argv[1]) if len(sys.argv) > 1 else LAST_SEASON
+    playoff = "playoff" in sys.argv[2:]
+    print(f"{season}: {'regular + playoff' if playoff else 'regular'}")
+    print(season_conferences(season, playoff).round(1).to_string())
 
 
 if __name__ == "__main__":

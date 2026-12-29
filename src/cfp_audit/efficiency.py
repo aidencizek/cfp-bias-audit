@@ -63,6 +63,15 @@ def rating_parts(
     return np.hstack([own, level]), np.concatenate(shrinks)
 
 
+def solve_ridge(X: np.ndarray, y: np.ndarray, shrinks: np.ndarray) -> np.ndarray:
+    """Fit y from X by least squares, pulling each coefficient toward 0 by its shrink.
+
+    The tiny extra shrink handles a column of zeros, such as the home edge when every
+    game is at a neutral site.
+    """
+    return np.linalg.solve(X.T @ X + np.diag(shrinks + 1e-9), X.T @ y)
+
+
 def adjust_stat(
     team_games: pd.DataFrame, stat: str, shrink: float, conferences: pd.Series | None = None
 ) -> pd.DataFrame:
@@ -89,11 +98,8 @@ def adjust_stat(
     y = games[f"off_{stat}"].to_numpy(dtype=float)
 
     weight = np.sqrt(games["off_plays"] / games["off_plays"].mean()).to_numpy()
-    penalty = np.diag(np.sqrt(np.concatenate([shrinks, shrinks, [0, 0]])))
-    coefs = np.linalg.lstsq(
-        np.vstack([X * weight[:, None], penalty]),
-        np.append(y * weight, np.zeros(len(penalty))),
-    )[0]
+    penalties = np.concatenate([shrinks, shrinks, [0, 0]])
+    coefs = solve_ridge(X * weight[:, None], y * weight, penalties)
 
     return pd.DataFrame(
         {

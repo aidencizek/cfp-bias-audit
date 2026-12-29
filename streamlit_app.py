@@ -7,6 +7,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from cfp_audit.audit import SKIPPED_SEASONS, audit_all, group_table, rank_gaps
+from cfp_audit.audit_checks import HANDICAP
+from cfp_audit.conferences import season_conferences
 from cfp_audit.data import FIRST_SEASON, LAST_SEASON, build_polls, load_raw, load_season
 from cfp_audit.rankings import season_rankings
 from cfp_audit.weekly import compare_with_ap, weekly_rankings
@@ -26,6 +29,15 @@ NAMES = {
     "weeks_ranked": "Weeks ranked",
     "weeks_outside_resume_top_25": "Weeks outside résumé top 25",
     "gap": "Gap",
+    "group": "League",
+    "teams": "Teams",
+    "average": "Average rating",
+    "low": "Low",
+    "high": "High",
+    "best_rank": "Best rank",
+    "worst_rank": "Worst rank",
+    "nc_wins": "Non-conference wins",
+    "nc_losses": "Non-conference losses",
 }
 LINES = {"resume_rank": "#257de0", "ap_rank": "#f47230", "committee_rank": "#00b894"}
 
@@ -41,6 +53,18 @@ def load_rankings(season: int) -> pd.DataFrame:
 def load_weekly() -> pd.DataFrame:
     polls = build_polls(load_raw("rankings", LAST_SEASON))
     return weekly_rankings(*load_season(LAST_SEASON), polls)
+
+
+@st.cache_data(show_spinner="Ranking conferences...")
+def load_conferences(season: int, playoff: bool) -> pd.DataFrame:
+    return season_conferences(season, playoff).round(1).reset_index()
+
+
+@st.cache_data(show_spinner="Auditing 12 seasons...")
+def load_audit(method: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    audit = audit_all(HANDICAP, method)
+    audit["gap"] = rank_gaps(audit["resume_rank"], audit["committee_rank"])
+    return audit, group_table(audit).round(1).reset_index()
 
 
 def show_table(table: pd.DataFrame, columns: list[str]) -> None:
@@ -69,6 +93,29 @@ def rank_chart(season: pd.DataFrame) -> go.Figure:
     return figure
 
 
+def range_chart(table: pd.DataFrame, label: str, value: str, title: str) -> go.Figure:
+    """Plot each row's value as a dot, with a line for its low to high range."""
+    figure = go.Figure()
+    figure.add_scatter(
+        x=table[value],
+        y=table[label],
+        mode="markers",
+        marker={"size": 10, "color": "#257de0"},
+        error_x={
+            "array": table["high"] - table[value],
+            "arrayminus": table[value] - table["low"],
+            "color": "#257de0",
+        },
+        customdata=table[["low", "high"]],
+        hovertemplate="%{y}: %{x} (%{customdata[0]} to %{customdata[1]})<extra></extra>",
+    )
+    figure.add_vline(x=0, line_dash="dot", line_color="gray")
+    figure.update_yaxes(autorange="reversed")
+    figure.update_xaxes(title=title)
+    figure.update_layout(margin={"t": 20})
+    return figure
+
+
 st.title("CFP Bias Audit")
 st.markdown(
     "Ranks every FBS team using only statistics, then compares those ranks with the polls "
@@ -79,7 +126,9 @@ st.caption(
     "**Power rank** is how strong it looks, whatever its record."
 )
 
-full, weekly = st.tabs(["Full rankings", f"Week by week, {LAST_SEASON}"])
+full, weekly, leagues, committee = st.tabs(
+    ["Full rankings", f"Week by week, {LAST_SEASON}", "Conferences", "Committee audit"]
+)
 
 with full:
     left, right = st.columns(2)
@@ -129,3 +178,53 @@ with weekly:
         compare_with_ap(weeks).reset_index(),
         ["team", "weeks_ranked", "weeks_outside_resume_top_25", "ap_rank", "resume_rank", "gap"],
     )
+
+
+with leagues:
+    left, right = st.columns(2, vertical_alignment="bottom")
+    season = left.selectbox("Season", range(LAST_SEASON, FIRST_SEASON - 1, -1), key="leagues")
+    table = load_conferences(season, right.checkbox("Count playoff games"))
+    title = "Average power rating, in points better than an average FBS team"
+    st.plotly_chart(range_chart(table, "conference", "average", title), width="stretch")
+    st.caption(
+        "Lines are 80% ranges. Where two overlap, the order of those conferences is uncertain. "
+        "Best and worst rank are the 80% range for each conference's rank."
+    )
+    columns = ["average", "low", "high", "best_rank", "worst_rank", "nc_wins", "nc_losses"]
+    show_table(table, ["conference", "teams", *columns])
+
+with committee:
+    st.markdown(
+        "**Does the committee rank some leagues higher than they earned?** Teams from smaller "
+        "leagues are ranked lower than their résumés, whichever way résumés are scored."
+    )
+    methods = {
+        "Points: this project's loss rules": "points",
+        "Record: only wins, losses and schedule": "record",
+    }
+    audit, groups = load_audit(methods[st.radio("How to score résumés", methods)])
+    title = "Spots ranked higher (+) or lower (-) than earned"
+    st.plotly_chart(range_chart(groups, "group", "bias", title), width="stretch")
+    st.caption(
+        "Lines are 95% ranges. Smaller leagues are rated 3 points lower here, because the "
+        "ratings overrate them by about that much. These are patterns, not motives."
+    )
+
+    st.subheader("Biggest disagreements")
+    seasons = [s for s in range(LAST_SEASON, FIRST_SEASON - 1, -1) if s not in SKIPPED_SEASONS]
+    season = st.selectbox("Season", seasons, key="audit")
+    st.caption(
+        "A positive gap means ranked higher than earned. Rank 26 means outside the top 25. "
+        "Résumé ranks can differ from the first tab because of the 3-point correction."
+    )
+    gaps = audit[audit["season"] == season].sort_values("gap")
+    ranks = ["resume_rank", "committee_rank"]
+    gaps[ranks] = gaps[ranks].clip(upper=26)
+    columns = ["team", "group", *ranks, "gap"]
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**Ranked lower than earned**")
+        show_table(gaps.head(8), columns)
+    with right:
+        st.markdown("**Ranked higher than earned**")
+        show_table(gaps.tail(8).iloc[::-1], columns)
