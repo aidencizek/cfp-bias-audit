@@ -8,12 +8,12 @@ INDEPENDENTS = "FBS Independents"  # not a conference
 MIN_TEAMS = 4  # leaves out the two-team Pac-12 of 2024 and 2025
 CONFERENCE_SHRINK = 1  # light, so results between conferences set each one's level
 
-# How strongly to pull each stat toward average, in games. Chosen by which values
-# best predicted held-out games. Noisier stats need more.
+# How strongly to pull each stat toward average, in games. Noisier stats needs more.
+# Success rate and explosiveness are set so smaller leagues are not overrated.
 SHRINK = {
     "epa": 4,
-    "success_rate": 2,
-    "explosiveness": 16,
+    "success_rate": 4,
+    "explosiveness": 32,
     "rush_epa": 6,
     "pass_epa": 8,
 }

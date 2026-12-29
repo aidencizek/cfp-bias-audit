@@ -1,7 +1,8 @@
 import pandas as pd
 import pytest
 
-from cfp_audit.conferences import conference_table, nonconference_records
+from cfp_audit.conferences import CONFERENCE_WIDEN, conference_table, nonconference_records
+from cfp_audit.uncertainty import WIDEN
 
 
 def make_games(rows):
@@ -51,3 +52,10 @@ def test_deep_conference_beats_top_heavy_one_on_average(simulated):
 def test_teams_without_a_conference_are_ignored(simulated):
     simulated.loc["Independent"] = 99.0
     assert conference_table(simulated, CONFERENCES)["teams"].sum() == 8
+
+
+def test_conference_ranges_are_widened_around_the_same_average():
+    draws = pd.DataFrame({0: [0.0] * 8, 1: [10.0] * 8}, index=CONFERENCES.index)
+    row = conference_table(draws, CONFERENCES).loc["Deep"]
+    assert row["average"] == pytest.approx(5)
+    assert row["high"] - row["low"] == pytest.approx(8 * CONFERENCE_WIDEN / WIDEN)

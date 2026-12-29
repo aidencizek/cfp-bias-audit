@@ -6,7 +6,7 @@ from scipy.optimize import minimize
 
 from cfp_audit.audit import FAIR_NOISE, SMALLER_LEAGUES, UNRANKED, audit_all, group_table
 
-HANDICAP = 3  # points taken off every smaller-league team in the second check
+HANDICAP = 3  # what if the ratings still overrate smaller leagues by this many points?
 FACTORS = ["score", "losses", "power"]
 
 

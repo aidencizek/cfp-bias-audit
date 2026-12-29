@@ -23,6 +23,11 @@ TITLE_LOSS = 0.5  # losing a conference title game counts as half a loss
 NEARLY_TIED = 0.25  # scores this close are settled by who won the game between them
 
 
+def win_chance(rating: float, opponent: float) -> float:
+    """Return a team's chance of beating an opponent at a neutral site."""
+    return float(norm.cdf((rating - opponent) / GAME_SD))
+
+
 def team_schedules(games: pd.DataFrame) -> pd.DataFrame:
     """Return two rows per game, one from each team's point of view."""
     home = games["home_team"].where(games["home_classification"] == "fbs", FCS_TEAM)
@@ -108,6 +113,7 @@ def resume_table(games: pd.DataFrame, ratings: pd.Series) -> pd.DataFrame:
         rows[team] = {
             "wins": len(wins),
             "losses": len(losses),
+            "counted_losses": len(losses) - (1 - TITLE_LOSS) * losses["title_game"].sum(),
             "benchmark_chance": chance_of_at_least(len(wins), played["chance"].to_numpy()),
             "score": earned - total_penalty(losses),
         }

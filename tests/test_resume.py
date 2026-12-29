@@ -10,6 +10,7 @@ from cfp_audit.resume import (
     loss_penalty,
     resume_table,
     team_schedules,
+    win_chance,
 )
 
 RATINGS = pd.Series({"A": 10.0, "B": 10.0, "Strong": 20.0, "Weak": -20.0, FCS_TEAM: -30.0})
@@ -109,3 +110,9 @@ def tied_table(gap):
 def test_head_to_head_only_settles_near_ties():
     assert tied_table(0.1).index.tolist() == ["B", "A"]
     assert tied_table(1.0).index.tolist() == ["A", "B"]
+
+
+def test_win_chances_are_even_for_equals_and_add_to_one():
+    assert win_chance(10, 10) == 0.5
+    assert win_chance(20, 10) > 0.7
+    assert win_chance(20, 10) + win_chance(10, 20) == pytest.approx(1)
