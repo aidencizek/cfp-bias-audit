@@ -6,9 +6,12 @@ import pandas as pd
 
 from cfp_audit.data import LAST_SEASON, load_season
 from cfp_audit.efficiency import team_conferences
-from cfp_audit.uncertainty import simulate_ratings
+from cfp_audit.uncertainty import WIDEN, simulate_ratings
 
 GROUP_SIZE = 3  # how many teams count as a conference's top and bottom
+# Conference averages are less certain than resampling suggests, because leagues play
+# each other so little. In simulated seasons they needed wider ranges than teams do.
+CONFERENCE_WIDEN = 1.4
 
 
 def nonconference_records(games: pd.DataFrame) -> pd.DataFrame:
@@ -31,12 +34,14 @@ def conference_table(simulated: pd.DataFrame, conferences: pd.Series) -> pd.Data
     """
     simulated = simulated.loc[simulated.index.intersection(conferences.index)]
     averages = simulated.groupby(conferences).mean()
+    center = averages.mean(axis=1)
+    averages = averages.sub(center, axis=0).mul(CONFERENCE_WIDEN / WIDEN).add(center, axis=0)
     ranks = averages.rank(ascending=False)
     by_conference = simulated.mean(axis=1).groupby(conferences)
     table = pd.DataFrame(
         {
             "teams": by_conference.size(),
-            "average": averages.mean(axis=1),
+            "average": center,
             "low": averages.quantile(0.1, axis=1),
             "high": averages.quantile(0.9, axis=1),
             "best_rank": ranks.quantile(0.1, axis=1).round().astype(int),

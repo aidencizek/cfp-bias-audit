@@ -5,6 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
+from cfp_audit.conferences import CONFERENCE_WIDEN
 from cfp_audit.data import load_season
 from cfp_audit.efficiency import FCS_TEAM, SHRINK, adjust_stat, pool_fcs, team_conferences
 from cfp_audit.ratings import margin_ratings, power_ratings
@@ -14,12 +15,12 @@ from cfp_audit.uncertainty import WIDEN, simulate_ratings
 SEASON = 2025  # its real schedule is reused in every simulated season
 SIMULATIONS = 40
 DRAWS = 40
-WIDTHS = [1, WIDEN, 1.5]
+WIDTHS = [1, WIDEN, CONFERENCE_WIDEN, 1.5]
 Z_80 = 1.2816  # a normal 80% range reaches this many standard deviations each way
 
-# Ratings are pulled toward average, so they understate how far apart teams are.
+# Margin ratings are pulled toward average, so they understate how far apart teams are.
 # Stretching them makes simulated seasons as spread out as the real one.
-STRETCH = {"margin": 1.12, "success_rate": 1.12, "explosiveness": 1.5}
+STRETCH = {"margin": 1.12, "success_rate": 1, "explosiveness": 1}
 
 
 class TrueSeason:
@@ -110,7 +111,8 @@ def main() -> None:
 
     scores = {"teams": pd.concat(teams), "conferences": pd.concat(conferences)}
     table = pd.DataFrame({name: coverage(score) for name, score in scores.items()})
-    print(f"How often 80% ranges held the truth, by width (in use: {WIDEN})")
+    print("How often 80% ranges held the truth, by width")
+    print(f"(in use: {WIDEN} for teams, {CONFERENCE_WIDEN} for conferences)")
     print(table.rename_axis("width").round(3).to_string())
     print("\nAverage miss, in points")
     for name, score in scores.items():

@@ -8,7 +8,6 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from cfp_audit.audit import SKIPPED_SEASONS, audit_all, group_table, rank_gaps
-from cfp_audit.audit_checks import HANDICAP
 from cfp_audit.conferences import season_conferences
 from cfp_audit.data import FIRST_SEASON, LAST_SEASON, build_polls, load_raw, load_season
 from cfp_audit.rankings import season_rankings
@@ -71,7 +70,7 @@ def load_conferences(season: int, playoff: bool) -> pd.DataFrame:
 
 @st.cache_data(show_spinner="Auditing 12 seasons...")
 def load_audit(method: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    audit = audit_all(HANDICAP, method)
+    audit = audit_all(method=method)
     audit["gap"] = rank_gaps(audit["resume_rank"], audit["committee_rank"])
     return audit, group_table(audit).round(1).reset_index()
 
@@ -251,8 +250,8 @@ with committee:
     title = "Spots ranked higher (+) or lower (-) than earned"
     st.plotly_chart(range_chart(groups, "group", "bias", title), width="stretch")
     st.caption(
-        "Lines are 95% ranges. Smaller leagues are rated 3 points lower here, because the "
-        "ratings overrate them by about that much. These are patterns, not motives."
+        "Lines are 95% ranges. Trust a finding only if both ways of scoring agree. These are "
+        "patterns, not motives."
     )
 
     st.subheader("Biggest disagreements")
@@ -260,7 +259,8 @@ with committee:
     season = st.selectbox("Season", seasons, key="audit")
     st.caption(
         "A positive gap means ranked higher than earned. Rank 26 means outside the top 25. "
-        "Résumé ranks can differ from the first tab because of the 3-point correction."
+        "Résumé ranks can differ from the first tab because games played after the committee's "
+        "last ranking are left out."
     )
     gaps = audit[audit["season"] == season].sort_values("gap")
     ranks = ["resume_rank", "committee_rank"]
