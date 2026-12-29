@@ -3,7 +3,14 @@
 import numpy as np
 import pandas as pd
 
-from cfp_audit.efficiency import FCS_TEAM, SHRINK, adjust_stat, rating_parts, team_conferences
+from cfp_audit.efficiency import (
+    FCS_TEAM,
+    SHRINK,
+    adjust_stat,
+    rating_parts,
+    solve_ridge,
+    team_conferences,
+)
 
 MARGIN_CAP = 28  # winning by more than this earns nothing extra
 WIN_BONUS = 7  # points added for winning, so a close win beats a close loss
@@ -38,8 +45,7 @@ def margin_ratings(
     margin = games["home_margin"].clip(-cap, cap)
     y = margin + win_bonus * np.sign(margin)
 
-    penalty = np.diag(np.sqrt(np.append(shrinks, 0)))
-    coefs = np.linalg.lstsq(np.vstack([X, penalty]), np.append(y, np.zeros(len(penalty))))[0]
+    coefs = solve_ridge(X, y.to_numpy(), np.append(shrinks, 0))
     return pd.Series(parts @ coefs[:-1], index=teams)
 
 

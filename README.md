@@ -108,6 +108,15 @@ pip install -e ".[dev]"
 python -m cfp_audit.data
 ```
 
+## Dashboard
+
+Explore the rankings, the 2026 season week by week, the conferences and the committee audit:
+
+```bash
+pip install -e ".[app]"
+streamlit run streamlit_app.py
+```
+
 ## Commands
 
 | Command | What it does |
