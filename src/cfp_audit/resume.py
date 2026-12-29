@@ -108,6 +108,7 @@ def resume_table(games: pd.DataFrame, ratings: pd.Series) -> pd.DataFrame:
         rows[team] = {
             "wins": len(wins),
             "losses": len(losses),
+            "counted_losses": len(losses) - (1 - TITLE_LOSS) * losses["title_game"].sum(),
             "benchmark_chance": chance_of_at_least(len(wins), played["chance"].to_numpy()),
             "score": earned - total_penalty(losses),
         }

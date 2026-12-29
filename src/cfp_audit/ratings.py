@@ -14,11 +14,11 @@ from cfp_audit.efficiency import (
 
 MARGIN_CAP = 28  # winning by more than this earns nothing extra
 WIN_BONUS = 7  # points added for winning, so a close win beats a close loss
-MARGIN_SHRINK = 2
+MARGIN_SHRINK = 4
 
 # Points per unit of each rating, fitted to predict games the ratings had not
 # seen (2014-2026, week 5 on). EPA is left out because it added no accuracy.
-WEIGHTS = {"margin": 0.56, "success_rate": 73, "explosiveness": 15}
+WEIGHTS = {"margin": 0.70, "success_rate": 83, "explosiveness": 17}
 
 
 def margin_ratings(

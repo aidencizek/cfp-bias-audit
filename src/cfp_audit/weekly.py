@@ -11,7 +11,7 @@ from cfp_audit.rankings import OUTPUT_DIR, full_rankings
 from cfp_audit.ratings import power_ratings
 
 POLLS = {"AP Top 25": "ap_rank", "Coaches Poll": "coaches_rank", COMMITTEE: "committee_rank"}
-COLUMNS = ["wins", "losses", "resume_rank", "power_rank", *POLLS.values()]
+COLUMNS = ["wins", "losses", "overall_rank", "resume_rank", "power_rank", *POLLS.values()]
 MIN_WEEKS = 3  # weeks in the AP poll needed to be compared with it
 
 
@@ -71,8 +71,8 @@ def main() -> None:
     weekly.to_csv(OUTPUT_DIR / f"weekly_{LAST_SEASON}.csv", index=False)
 
     if choice.isdigit():
-        table = weekly[weekly["week"] == int(choice)].head(25).set_index("resume_rank")
-        table = table[["team", *[column for column in COLUMNS if column != "resume_rank"]]]
+        table = weekly[weekly["week"] == int(choice)].head(25).set_index("overall_rank")
+        table = table[["team", *[column for column in COLUMNS if column != "overall_rank"]]]
     elif choice:
         table = weekly[weekly["team"].str.lower() == choice.lower()].set_index("week")[COLUMNS]
     else:
