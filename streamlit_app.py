@@ -12,7 +12,8 @@ from cfp_audit.audit_checks import HANDICAP
 from cfp_audit.conferences import season_conferences
 from cfp_audit.data import FIRST_SEASON, LAST_SEASON, build_polls, load_raw, load_season
 from cfp_audit.rankings import season_rankings
-from cfp_audit.weekly import compare_with_ap, weekly_rankings
+from cfp_audit.resume import win_chance
+from cfp_audit.weekly import POLLS, compare_with_ap, weekly_rankings
 
 NAMES = {
     "week": "Week",
@@ -20,6 +21,8 @@ NAMES = {
     "conference": "Conference",
     "wins": "Wins",
     "losses": "Losses",
+    "overall_rank": "Overall rank",
+    "hindsight_rank": "Hindsight rank",
     "resume_rank": "Résumé rank",
     "power_rank": "Power rank",
     "ap_rank": "AP rank",
@@ -29,6 +32,7 @@ NAMES = {
     "weeks_ranked": "Weeks ranked",
     "weeks_outside_resume_top_25": "Weeks outside résumé top 25",
     "gap": "Gap",
+    "hindsight_gap": "Hindsight gap",
     "group": "League",
     "teams": "Teams",
     "average": "Average rating",
@@ -39,7 +43,12 @@ NAMES = {
     "nc_wins": "Non-conference wins",
     "nc_losses": "Non-conference losses",
 }
-LINES = {"resume_rank": "#257de0", "ap_rank": "#f47230", "committee_rank": "#00b894"}
+LINES = {
+    "resume_rank": "#257de0",
+    "hindsight_rank": "#257de0",
+    "ap_rank": "#f47230",
+    "committee_rank": "#00b894",
+}
 
 st.set_page_config(page_title="CFP Bias Audit", page_icon="🏈", layout="wide")
 
@@ -73,16 +82,17 @@ def show_table(table: pd.DataFrame, columns: list[str]) -> None:
 
 
 def rank_chart(season: pd.DataFrame) -> go.Figure:
-    """Plot one team's resume, AP and committee ranks by week, with #1 at the top."""
+    """Plot one team's resume, hindsight, AP and committee ranks by week, with #1 at the top."""
     figure = go.Figure()
     for column, color in LINES.items():
         ranks = season[column].astype(float)
+        dash = "dash" if column == "hindsight_rank" else "solid"
         figure.add_scatter(
             x=season["week"],
             y=ranks,
             name=NAMES[column],
             mode="lines+markers",
-            line={"color": color, "width": 2},
+            line={"color": color, "width": 2, "dash": dash},
             marker={"size": 8},
             hovertemplate="%{y:.0f}",
         )
@@ -122,12 +132,13 @@ st.markdown(
     "and the playoff committee."
 )
 st.caption(
-    "**Résumé rank** is what a team earned: its record, given its schedule. "
-    "**Power rank** is how strong it looks, whatever its record."
+    "**Overall rank** is the main ranking. It combines the other two, with a penalty that grows "
+    "from the third loss on. **Résumé rank** is what a team earned: its record, given its "
+    "schedule. **Power rank** is how strong it looks, whatever its record."
 )
 
-full, weekly, leagues, committee = st.tabs(
-    ["Full rankings", f"Week by week, {LAST_SEASON}", "Conferences", "Committee audit"]
+full, matchup, weekly, leagues, committee = st.tabs(
+    ["Full rankings", "Matchup", f"Week by week, {LAST_SEASON}", "Conferences", "Committee audit"]
 )
 
 with full:
@@ -141,6 +152,7 @@ with full:
     show_table(
         rankings,
         [
+            "overall_rank",
             "resume_rank",
             "power_rank",
             "committee_rank",
@@ -155,14 +167,48 @@ with full:
     if season == 2020:
         st.warning("Leagues barely played each other in 2020, so these ranks mean little.")
 
+
+with matchup:
+    st.markdown("**Who would win at a neutral site?** Based on power ratings, not records.")
+    columns = st.columns(3)
+    season = columns[0].selectbox("Season", range(LAST_SEASON, FIRST_SEASON - 1, -1), key="matchup")
+    rankings = load_rankings(season).set_index("team")
+    teams = sorted(rankings.index)
+    first, second = (
+        column.selectbox(label, teams, index=teams.index(rankings.index[place]))
+        for place, (column, label) in enumerate(zip(columns[1:], ["Team 1", "Team 2"], strict=True))
+    )
+    if first == second:
+        st.info("Pick two different teams.")
+    else:
+        ratings = rankings["power_rating"]
+        chance = win_chance(ratings[first], ratings[second])
+        columns = st.columns(3)
+        columns[0].metric(f"{first} wins", f"{chance:.0%}")
+        columns[1].metric(f"{second} wins", f"{1 - chance:.0%}")
+        gap = ratings[first] - ratings[second]
+        favorite = first if gap > 0 else second
+        columns[2].metric("Expected margin", f"{favorite} by {abs(gap):.1f}" if gap else "Even")
+        ranks = ["overall_rank", "resume_rank", "power_rank", "committee_rank"]
+        shown = rankings.loc[[first, second]].reset_index()
+        show_table(shown, ["team", "wins", "losses", *ranks, "power_rating"])
+    st.caption(
+        "In regular-season games, teams given a 75% chance won about 75% of the time. In bowls "
+        "and playoff games, favorites have won less often than these chances suggest."
+    )
+
+
 with weekly:
     weeks = load_weekly()
     teams = sorted(weeks["team"].unique())
     team = st.selectbox("Team", teams, index=teams.index("Missouri"))
     season = weeks[weeks["team"] == team]
     st.plotly_chart(rank_chart(season), width="stretch")
-    st.caption("Uses only games played before each week. Ranks before week 5 are unreliable.")
-    ranks = ["resume_rank", "power_rank", "ap_rank", "coaches_rank", "committee_rank"]
+    st.caption(
+        "Uses only games played before each week. **Hindsight rank** is the résumé rank for the "
+        "same games, with opponents rated on how they finished. Ranks before week 5 are unreliable."
+    )
+    ranks = ["overall_rank", "resume_rank", "hindsight_rank", "power_rank", *POLLS.values()]
     show_table(season, ["week", "wins", "losses", *ranks])
 
     st.subheader("Top 25 by week")
@@ -172,12 +218,11 @@ with weekly:
     st.subheader("Who did the AP rank higher than they earned?")
     st.caption(
         "Averages from week 5 on, for teams in the AP poll at least 3 weeks. A positive gap "
-        "means the AP had the team higher than its résumé."
+        "means the AP had the team higher than its résumé. **Gap** is the fair test of the "
+        "voters. **Hindsight gap** shows how it turned out."
     )
-    show_table(
-        compare_with_ap(weeks).reset_index(),
-        ["team", "weeks_ranked", "weeks_outside_resume_top_25", "ap_rank", "resume_rank", "gap"],
-    )
+    ranks = ["ap_rank", "resume_rank", "hindsight_rank", "gap", "hindsight_gap"]
+    show_table(compare_with_ap(weeks).reset_index(), ["team", "weeks_ranked", *ranks])
 
 
 with leagues:

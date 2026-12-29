@@ -23,6 +23,11 @@ TITLE_LOSS = 0.5  # losing a conference title game counts as half a loss
 NEARLY_TIED = 0.25  # scores this close are settled by who won the game between them
 
 
+def win_chance(rating: float, opponent: float) -> float:
+    """Return a team's chance of beating an opponent at a neutral site."""
+    return float(norm.cdf((rating - opponent) / GAME_SD))
+
+
 def team_schedules(games: pd.DataFrame) -> pd.DataFrame:
     """Return two rows per game, one from each team's point of view."""
     home = games["home_team"].where(games["home_classification"] == "fbs", FCS_TEAM)
